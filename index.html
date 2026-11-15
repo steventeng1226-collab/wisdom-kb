@@ -296,7 +296,7 @@ details summary{min-height:44px;display:flex;align-items:center;font-size:16px;c
 
 <script>
 'use strict';
-const APP_VERSION = '1.10.4';
+const APP_VERSION = '1.10.5';
 const SCHEMA_VERSION = '1.0';
 const CATEGORIES = ['思考方法','學習成長','領導管理','人際溝通','做人處世','人生觀','財經投資'];
 const NATURES = ['原文','意譯','訪談整理','個人整理','待查證'];
@@ -372,6 +372,8 @@ function newUser(id) {
   return { card_id: id, is_important: false, created_at: new Date().toISOString(), last_reviewed_at: null, review_count: 0, last_home_shown_at: null, home_shown_count: 0, reflections: [], archived: false, for_me: false, interval: 0, next_review_at: null, familiarity: null, links: [] };
 }
 function userOf(id) { if (!USER.has(id)) USER.set(id, newUser(id)); return USER.get(id); }
+/* 顯示用標題：自己改過的標題存在個人資料 title_custom，匯入不會覆蓋（v1.10.5） */
+function T(c) { if (!c) return ''; const u = USER.get(c.id); return (u && u.title_custom) || c.title || ''; }
 const isActive = id => !userOf(id).archived;
 const forMeIds = () => [...CARDS.keys()].filter(id => isActive(id) && userOf(id).for_me);
 const activeIds = () => [...CARDS.keys()].filter(isActive);
@@ -464,7 +466,7 @@ function reviewBox(u) {
 }
 
 /* ---------- search ---------- */
-function cardFields(c) { const u = USER.get(c.id) || {}; return [c.title, c.one_liner, c.core, c.category, ...(c.tags||[]), ...(c.scenarios||[]), ...(c.sources||[]), u.insight || '', ...(u.reflections || []).map(r => [r.occasion, r.how_applied, r.result].join(' '))].join('\n'); }
+function cardFields(c) { const u = USER.get(c.id) || {}; return [c.title, u.title_custom || '', c.one_liner, c.core, c.category, ...(c.tags||[]), ...(c.scenarios||[]), ...(c.sources||[]), u.insight || '', ...(u.reflections || []).map(r => [r.occasion, r.how_applied, r.result].join(' '))].join('\n'); }
 function secFields(s) { return [s.rule, s.desc, s.chip, ...(s.keywords||[]), ...(s.scenarios||[])].join('\n'); }
 function containsAny(token, words) { return (words||[]).filter(w => w && w.length >= 2 && token.includes(w)); }
 function search(q) {
@@ -594,7 +596,7 @@ async function renderHome() {
   const item = (id, kind) => {
     const c = CARDS.get(id), u = userOf(id);
     return `<a class="today-card" href="#/card/${encodeURIComponent(id)}?tab=digest">
-      <div class="kind"><span class="kb">${kind}</span>${u.is_important ? '<span class="kstar">★</span>' : ''}${esc(c.category)}・${esc(c.title)}</div>
+      <div class="kind"><span class="kb">${kind}</span>${u.is_important ? '<span class="kstar">★</span>' : ''}${esc(c.category)}・${esc(T(c))}</div>
       <div class="one">${esc(c.one_liner)}</div>
       ${(c.scenarios || []).length ? `<div class="meta">${esc(c.scenarios.slice(0, 3).join('｜'))}</div>` : ''}
       <div class="rv${userOf(id).last_reviewed_at === today() ? ' ok' : ''}">${homeReviewText(id)}</div></a>`;
@@ -607,11 +609,11 @@ async function renderHome() {
     const dn = Math.floor(new Date(today() + 'T00:00:00').getTime() / 86400000);
     const fid = fm[dn % fm.length], fc = CARDS.get(fid);
     forme = `<a class="forme" href="#/card/${encodeURIComponent(fid)}?tab=digest"><div class="fh"><span>給自己的話</span><span>${fm.length > 1 ? `${(dn % fm.length) + 1}／${fm.length}` : ''}</span></div>
-      <div class="fq">${esc(fc.one_liner)}</div><div class="ft">${esc(fc.title)} ›</div></a>${fm.length > 1 ? '<div class="forme-row"><button class="linkbtn" data-act="formeall">看全部給我的建議</button></div>' : ''}`;
+      <div class="fq">${esc(fc.one_liner)}</div><div class="ft">${esc(T(fc))} ›</div></a>${fm.length > 1 ? '<div class="forme-row"><button class="linkbtn" data-act="formeall">看全部給我的建議</button></div>' : ''}`;
   }
   return head + backup + forme + `<div class="sec-row"><h2 class="sec-title">今日重讀　<span class="prog">${done}／${ids.length}</span></h2>${activeIds().length > 3 ? '<button class="swap" data-act="swap">換一批</button>' : ''}</div>${ids.length ? `<button class="rvgo" data-act="startreview">▶ 開始複習（${done}／${ids.length}）</button>` : ''}${ids.map((id, i) => item(id, kinds[i])).join('')}
     <h2 class="sec-title">最近新增</h2>
-    ${recentAll.slice(0, 3).map(c => `<a class="row-link" href="#/card/${encodeURIComponent(c.id)}"><div><div class="t">${esc(c.title)}</div><div class="s">${esc(c.one_liner)}</div></div></a>`).join('')}
+    ${recentAll.slice(0, 3).map(c => `<a class="row-link" href="#/card/${encodeURIComponent(c.id)}"><div><div class="t">${esc(T(c))}</div><div class="s">${esc(c.one_liner)}</div></div></a>`).join('')}
     ${recentAll.length > 3 ? `<div class="wrap" style="margin-top:10px"><button class="btn" data-act="morerecent">查看更多（共 ${recentAll.length} 張）</button></div>` : ''}`;
 }
 
@@ -621,10 +623,10 @@ function reviewedText(id) { const d = daysSince(userOf(id).last_reviewed_at); re
 const SORTS = { name: '名稱', recent: '最近新增', stale: '最久沒複習', next: '下次複習日' };
 function sortCards(arr) {
   const s = libState.sort, U = c => userOf(c.id);
-  if (s === 'recent') return arr.sort((a, b) => (U(b).created_at || '').localeCompare(U(a).created_at || '') || a.title.localeCompare(b.title, 'zh-Hant'));
+  if (s === 'recent') return arr.sort((a, b) => (U(b).created_at || '').localeCompare(U(a).created_at || '') || T(a).localeCompare(T(b), 'zh-Hant'));
   if (s === 'stale') return arr.sort((a, b) => (U(a).last_reviewed_at || '').localeCompare(U(b).last_reviewed_at || ''));
   if (s === 'next') return arr.sort((a, b) => (U(a).next_review_at || '').localeCompare(U(b).next_review_at || ''));
-  return arr.sort((a, b) => a.title.localeCompare(b.title, 'zh-Hant'));
+  return arr.sort((a, b) => T(a).localeCompare(T(b), 'zh-Hant'));
 }
 function libraryResults() {
   const res = search(libState.q);
@@ -643,10 +645,10 @@ function libraryResults() {
   return fbar + `<div class="results${libState.dense ? ' dense' : ''}">` + list.map(r => {
     const c = r.card;
     const qp = new URLSearchParams(); if (r.sec) qp.set('sec', r.sec.id); if (libState.q) qp.set('q', libState.q.trim()); qp.set('tab', 'digest');
-    const th = c.image_url ? `<img class="thumb" src="${esc(thumbUrl(c.image_url))}" alt="" loading="lazy">` : `<div class="thumb ph">${esc((c.title.match(/[\p{L}\p{N}]/u) || [''])[0])}</div>`;
+    const th = c.image_url ? `<img class="thumb" src="${esc(thumbUrl(c.image_url))}" alt="" loading="lazy">` : `<div class="thumb ph">${esc((T(c).match(/[\p{L}\p{N}]/u) || [''])[0])}</div>`;
     const hit = r.sec ? `<div class="hitline">命中：${esc(r.sec.chip.split(' ')[0])} ${highlight(r.sec.rule, r.terms)}<br>${highlight(snippet(r.sec.desc, r.terms), r.terms)}</div>` : '';
     return `<a class="result" href="#/card/${encodeURIComponent(c.id)}?${qp}">${th}<div style="min-width:0;flex:1">
-      ${userOf(c.id).is_important ? '<span class="star-mark" aria-label="重要">★</span>' : ''}<div class="t" style="padding-right:22px">${r.terms.length ? highlight(c.title, r.terms) : esc(c.title)}</div>
+      ${userOf(c.id).is_important ? '<span class="star-mark" aria-label="重要">★</span>' : ''}<div class="t" style="padding-right:22px">${r.terms.length ? highlight(T(c), r.terms) : esc(T(c))}</div>
       <div class="o">${r.terms.length ? highlight(c.one_liner, r.terms) : esc(c.one_liner)}</div>${hit}
       <div class="d">${userOf(c.id).for_me ? '給我的建議・' : ''}${esc(c.category)}・${libState.dense ? addedText(c.id).replace(/ 加入・$/, '') : addedText(c.id) + (userOf(c.id).last_reviewed_at ? homeReviewText(c.id) : '').replace(/・$/, '')}${stPill(c.id)}</div></div></a>`;
   }).join('') + '</div>' + archLink;
@@ -692,15 +694,15 @@ function relatedIds(c) {
 }
 function relatedBox(c, u, open) {
   const ids = relatedIds(c);
-  const list = ids.map(id => `<a class="rel" href="#/card/${encodeURIComponent(id)}?tab=digest">${esc(CARDS.get(id).title)}<span aria-hidden="true">›</span></a>`).join('');
+  const list = ids.map(id => `<a class="rel" href="#/card/${encodeURIComponent(id)}?tab=digest">${esc(T(CARDS.get(id)))}<span aria-hidden="true">›</span></a>`).join('');
   let picker = '';
   if (open) {
     const fixed = new Set([...(c.related_card_ids || []), ...[...CARDS.values()].filter(x => (x.related_card_ids || []).includes(c.id)).map(x => x.id), ...[...USER.values()].filter(x => (x.links || []).includes(c.id)).map(x => x.card_id)]);
     const mine = new Set(u.links || []);
-    const others = activeIds().filter(id => id !== c.id).map(id => CARDS.get(id)).sort((a, b) => a.title.localeCompare(b.title, 'zh-Hant'));
+    const others = activeIds().filter(id => id !== c.id).map(id => CARDS.get(id)).sort((a, b) => T(a).localeCompare(T(b), 'zh-Hant'));
     picker = `<div class="picker"><div class="lbl" style="font-size:14px;color:var(--muted);margin:6px 0">點選加入或移除關聯（灰色是卡片資料內建或由對方卡片連過來的）</div>
       ${others.map(x => { const on = mine.has(x.id) || fixed.has(x.id), lock = fixed.has(x.id) && !mine.has(x.id);
-        return `<label class="ck${lock ? ' lock' : ''}"><input type="checkbox" data-link="${esc(x.id)}" ${on ? 'checked' : ''} ${lock ? 'disabled' : ''}> ${esc(x.title)}</label>`; }).join('')}
+        return `<label class="ck${lock ? ' lock' : ''}"><input type="checkbox" data-link="${esc(x.id)}" ${on ? 'checked' : ''} ${lock ? 'disabled' : ''}> ${esc(T(x))}</label>`; }).join('')}
       <div class="btn-row" style="margin-top:8px"><button class="btn solid" data-act="linksdone">完成</button></div></div>`;
   }
   return `<div class="box" id="relbox"><h4>關聯卡片</h4>${list || (open ? '' : '<p class="s" style="margin:4px 0">還沒有關聯卡片。</p>')}
@@ -722,7 +724,7 @@ function renderCard(r) {
   const archBanner = u.archived ? `<div class="banner" style="display:flex;justify-content:space-between;align-items:center;gap:10px">這張卡已封存，不會出現在首頁和搜尋。<button class="copy" data-act="unarchive">恢復</button></div>` : '';
   return `<div class="card-head">
     <div class="card-top"><button class="icon-btn" data-act="back" aria-label="返回">${ICON.back}</button>
-      <h1 class="card-title">${esc(c.title)}</h1>
+      <h1 class="card-title">${esc(T(c))}</h1>
       <button class="icon-btn" data-act="star" aria-label="${u.is_important ? '取消重要' : '標記為重要'}" aria-pressed="${u.is_important}">${ICON.star(u.is_important)}</button>
       <button class="icon-btn" data-act="cardmenu" aria-label="更多">${ICON.more}</button></div>
     ${tab === 'image' ? '' : `<div class="card-one">${esc(c.one_liner)}</div>
@@ -733,14 +735,14 @@ function renderCard(r) {
 }
 function renderImageTab(c) {
   if (!c.image_url) return `<div class="empty">這張卡還沒有原圖。上傳後會壓縮存到 Cloudinary，看過一次之後離線也能看。<button class="btn solid" data-act="upload">上傳原圖</button></div>`;
-  return `<button class="img-fit" id="imgFit" data-act="viewer" aria-label="放大查看原圖"><img id="cardImg" src="${esc(c.image_url)}" alt="${esc(c.title)} 原圖"></button>
+  return `<button class="img-fit" id="imgFit" data-act="viewer" aria-label="放大查看原圖"><img id="cardImg" src="${esc(c.image_url)}" alt="${esc(T(c))} 原圖"></button>
     <div class="img-foot"><span>點圖可放大</span><button class="copy" data-act="shareimg">分享圖卡</button></div>`;
 }
 function renderDigestTab(c, u, r) {
   const hitId = r.q.get('q') ? r.q.get('sec') : null;
   const banner = r.q.get('q') ? `<div class="banner">搜尋「${esc(r.q.get('q'))}」${hitId ? '→ 命中 ' + esc((((c.sections||[]).find(s => s.id === hitId) || {}).chip || '').split(' ')[0]) + ' ' + esc(((c.sections||[]).find(s => s.id === hitId) || {}).rule || '') : ''}</div>` : '';
   const secs = (c.sections || []).map((s, i) => {
-    const ext = s.extended_card_id && CARDS.has(s.extended_card_id) ? `<a class="ext" href="#/card/${encodeURIComponent(s.extended_card_id)}">前往延伸卡片：${esc(CARDS.get(s.extended_card_id).title)}</a>` : '';
+    const ext = s.extended_card_id && CARDS.has(s.extended_card_id) ? `<a class="ext" href="#/card/${encodeURIComponent(s.extended_card_id)}">前往延伸卡片：${esc(T(CARDS.get(s.extended_card_id)))}</a>` : '';
     const src = (s.sources && s.sources.length ? s.sources : c.sources || []).join('、');
     return `<section class="sec${s.id === hitId ? ' hit' : ''}" id="sec-${esc(s.id)}" data-idx="${i}">
       <div class="sec-h"><h3>${esc(s.chip.split(' ')[0])} ${esc(s.rule)}</h3><button class="play-sm" data-act="playsec" data-idx="${i}" aria-label="朗讀這一段">${ICON.play('#0E4D45')}</button></div>
@@ -886,7 +888,7 @@ function allCardsPlaylist(startCardId, startSecIdx) {
   const order = [...ids.slice(k), ...ids.slice(0, k)]; const items = []; let start = 0;
   order.forEach((id, n) => { const c = CARDS.get(id); (c.sections || []).forEach((s, i) => {
     if (n === 0 && i === startSecIdx) start = items.length;
-    items.push({ label: `${c.title}｜${s.chip.split(' ')[0]} ${s.rule}`, text: (i === 0 ? `${c.title}。` : '') + (s.audio_script || `${s.rule}。${s.desc}`), el: id === startCardId ? 'sec-' + s.id : '' }); }); });
+    items.push({ label: `${T(c)}｜${s.chip.split(' ')[0]} ${s.rule}`, text: (i === 0 ? `${T(c)}。` : '') + (s.audio_script || `${s.rule}。${s.desc}`), el: id === startCardId ? 'sec-' + s.id : '' }); }); });
   return { items, start };
 }
 function setSleep(min) {
@@ -934,12 +936,12 @@ async function shareCardImage(c) {
     const cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height;
     const ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.drawImage(bmp, 0, 0);
     const jpg = await new Promise((res, rej) => cv.toBlob(b => b ? res(b) : rej(new Error('轉檔失敗')), 'image/jpeg', 0.92));
-    const name = (c.title.split(/[：:]/)[0].replace(/[\\/:*?"<>|\s]+/g, '').slice(0, 30) || 'card') + '.jpg';
+    const name = (T(c).split(/[：:]/)[0].replace(/[\\/:*?"<>|\s]+/g, '').slice(0, 30) || 'card') + '.jpg';
     file = new File([jpg], name, { type: 'image/jpeg' });
   } catch (e) { toast('無法取得原圖，請確認網路後再試'); return; }
-  const text = `${c.title}\n${c.one_liner}`;
+  const text = `${T(c)}\n${c.one_liner}`;
   try {
-    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: c.title, text }); return; }
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: T(c), text }); return; }
   } catch (e) { if (e && e.name === 'AbortError') return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); toast('已下載圖片，可從相簿或下載資料夾分享');
@@ -1032,7 +1034,7 @@ const METHODS = [
   { id: 'twi', name: '示範與練習（TWI 四步驟）', one: '準備、示範講解、讓他試做、追蹤指導，教操作與流程最有效。',
     cats: ['學習成長', '領導管理', '思考方法'], suits: '操作、流程、標準作業，以及有明確步驟的方法。新人訓練最常用。', source: 'TWI 工作教導（Job Instruction）',
     steps: [
-      { t: '準備', d: '讓對方放鬆，說明要學什麼、為什麼重要', h: c => `說明今天要學「${c.title}」，以及為什麼重要` },
+      { t: '準備', d: '讓對方放鬆，說明要學什麼、為什麼重要', h: c => `說明今天要學「${T(c)}」，以及為什麼重要` },
       { t: '示範講解', d: '一次一步，講出重點和原因', h: c => `一次一步：${secList(c)}` },
       { t: '讓他試做', d: '請他邊做邊說出重點，錯了當場糾正', h: c => '請對方說出每一步的重點，錯了立刻修正' },
       { t: '追蹤指導', d: '告訴他有問題問誰，之後逐步減少檢查', h: c => '約定什麼時候再檢查一次' } ],
@@ -1048,7 +1050,7 @@ const METHODS = [
   { id: 'guide', name: '一頁圖導讀', one: '拿著資訊圖，先看全貌、再逐區導讀，帶對方看懂一張圖。',
     cats: 'image', suits: '有原圖的卡。會議分享、讀書會、帶部屬一起看資料時使用。', source: '視覺導讀',
     steps: [
-      { t: '先看全貌', d: '介紹這張圖在講什麼、分成幾區', h: c => `這張圖講「${c.title}」，共 ${(c.sections || []).length} 區` },
+      { t: '先看全貌', d: '介紹這張圖在講什麼、分成幾區', h: c => `這張圖講「${T(c)}」，共 ${(c.sections || []).length} 區` },
       { t: '逐區導讀', d: '每區只講一句重點，不照唸文字', h: c => secList(c) },
       { t: '挑一區深入', d: '選最重要或最相關的一區，舉例說明', h: c => `例如「${sec0(c).rule}」` },
       { t: '收尾提問', d: '問對方哪一區最有用，確認吸收', h: c => '「哪一區對你最有用？」' } ],
@@ -1071,7 +1073,7 @@ function renderTeach() {
     <h2 class="sec-title">教學紀錄</h2>
     ${logs.length ? `<div class="timeline">${logs.map(l => { const c = CARDS.get(l.card_id); const m = METHOD_MAP[l.method];
       return `<div class="tl-item"><div class="when">${esc(l.date.replaceAll('-', '/'))}｜<span>${esc(m ? m.name : l.method)}</span></div>
-        <p>${esc(c ? c.title : '（卡片已刪除）')}・${esc(l.audience)}・${esc(l.overall)}${l.duration ? `・${fmtTime(l.duration)}` : ''}</p>
+        <p>${esc(c ? T(c) : '（卡片已刪除）')}・${esc(l.audience)}・${esc(l.overall)}${l.duration ? `・${fmtTime(l.duration)}` : ''}</p>
         ${l.rate ? `<div class="lbl">語速 每分鐘 ${l.rate} 字・字數 ${l.chars}・贅字 ${l.fillers} 次</div>` : ''}
         ${l.checks && l.checks.length ? `<div class="lbl">做到：${esc(l.checks.join('、'))}</div>` : ''}
         ${l.note ? `<div class="lbl">下次改進</div><p>${esc(l.note)}</p>` : ''}
@@ -1087,7 +1089,7 @@ function renderMethod(id) {
     <h2 class="sec-title">流程圖<span class="hint">　點一格可朗讀這一步</span></h2>
     <div class="flow">${m.steps.map((st, i) => `${i ? '<div class="arrow" aria-hidden="true">↓</div>' : ''}<button class="node" id="node-${i}" data-act="playsec" data-idx="${i}"><span class="nn">${i + 1}</span><span class="nt"><b>${esc(st.t)}</b><span>${esc(st.d)}</span></span></button>`).join('')}</div>
     <div class="box"><h4>適用內容</h4><p style="margin:0 0 6px">${esc(m.suits)}</p>
-      ${cards.length ? `<div class="lbl" style="font-size:14px;color:var(--muted)">知識庫中適合的卡（點選開始練習）</div>${cards.slice().sort((a, b) => hasTeach(b, m.id) - hasTeach(a, m.id)).map(c => `<a class="rel" href="#/practice?m=${m.id}&c=${encodeURIComponent(c.id)}"><span>${esc(c.title)}${hasTeach(c, m.id) ? ' <span class="kb">有範例</span>' : ''}</span><span aria-hidden="true">›</span></a>`).join('')}` : '<p class="s">知識庫裡還沒有適合的卡。</p>'}</div>
+      ${cards.length ? `<div class="lbl" style="font-size:14px;color:var(--muted)">知識庫中適合的卡（點選開始練習）</div>${cards.slice().sort((a, b) => hasTeach(b, m.id) - hasTeach(a, m.id)).map(c => `<a class="rel" href="#/practice?m=${m.id}&c=${encodeURIComponent(c.id)}"><span>${esc(T(c))}${hasTeach(c, m.id) ? ' <span class="kb">有範例</span>' : ''}</span><span aria-hidden="true">›</span></a>`).join('')}` : '<p class="s">知識庫裡還沒有適合的卡。</p>'}</div>
     <div class="box"><h4>常見錯誤</h4>${m.mistakes.map(x => `<p style="margin:4px 0">・${esc(x)}</p>`).join('')}</div>
     <div class="src" style="margin:10px 16px 0;font-size:14px;color:var(--muted)">出處：${esc(m.source)}・個人整理</div>
     <div class="review" style="gap:10px;flex-wrap:wrap">
@@ -1129,7 +1131,7 @@ function stopSR() {
   });
 }
 function coachPrompt(m, c, st, sec, text) {
-  return `請擔任我的口語表達教練。我用「${m.name}」的方法，講解知識卡「${c.title}」。
+  return `請擔任我的口語表達教練。我用「${m.name}」的方法，講解知識卡「${T(c)}」。
 
 方法流程：
 ${m.steps.map((x, i) => `${i + 1}. ${x.t}：${x.d}`).join('\n')}
@@ -1163,19 +1165,19 @@ function renderPractice(mid, cid) {
   const m = METHOD_MAP[mid], c = cid && CARDS.get(cid);
   const head = (t) => `<div class="card-head"><div class="card-top"><button class="icon-btn" data-act="back" aria-label="返回">${ICON.back}</button><h1 class="card-title">${t}</h1></div></div>`;
   if (!m) {
-    return head('選擇教學方法') + `${c ? `<div class="page-sub" style="padding-top:8px">卡片：${esc(c.title)}</div>` : ''}
+    return head('選擇教學方法') + `${c ? `<div class="page-sub" style="padding-top:8px">卡片：${esc(T(c))}</div>` : ''}
       ${METHODS.map((x, i) => `<a class="mrow" href="#/practice?m=${x.id}${c ? '&c=' + encodeURIComponent(c.id) : ''}"><span class="mnum">${i + 1}</span><div style="flex:1;min-width:0"><div class="t">${esc(x.name)}${c && hasTeach(c, x.id) ? ' <span class="kb">有範例</span>' : ''}</div><div class="s">${esc(x.suits)}</div></div></a>`).join('')}`;
   }
   if (!c) {
     const fit = suitableCards(m), others = [...CARDS.values()].filter(x => isActive(x.id) && !fit.includes(x));
-    const row = x => `<a class="row-link" href="#/practice?m=${m.id}&c=${encodeURIComponent(x.id)}"><div><div class="t">${esc(x.title)}</div><div class="s">${esc(x.one_liner)}</div></div></a>`;
+    const row = x => `<a class="row-link" href="#/practice?m=${m.id}&c=${encodeURIComponent(x.id)}"><div><div class="t">${esc(T(x))}</div><div class="s">${esc(x.one_liner)}</div></div></a>`;
     return head('選擇要教的卡') + `<div class="page-sub" style="padding-top:8px">方法：${esc(m.name)}</div>
       ${fit.length ? `<h2 class="sec-title">適合這個方法</h2>${fit.map(row).join('')}` : ''}${others.length ? `<h2 class="sec-title">其他卡片</h2>${others.map(row).join('')}` : ''}
       ${!fit.length && !others.length ? '<div class="empty">知識庫還沒有卡片。</div>' : ''}`;
   }
   const over = PR.elapsed > PR.target;
   const timeTxt = PR.running || PR.done ? (over ? '+' + fmtTime(PR.elapsed - PR.target) : fmtTime(PR.target - PR.elapsed)) : fmtTime(PR.target);
-  return head('練習教學') + `<div class="page-sub" style="padding-top:8px"><b>${esc(m.name)}</b> × <a href="#/card/${encodeURIComponent(c.id)}?tab=digest">${esc(c.title)}</a></div>
+  return head('練習教學') + `<div class="page-sub" style="padding-top:8px"><b>${esc(m.name)}</b> × <a href="#/card/${encodeURIComponent(c.id)}?tab=digest">${esc(T(c))}</a></div>
     ${hasTeach(c, m.id) ? '<div class="banner" style="margin-top:0;margin-bottom:12px">這張卡有預先寫好的教學範例。先照著講一次，再換成自己的話和自己的例子。</div>' : ''}
     <div class="flow">${m.steps.map((st, i) => `${i ? '<div class="arrow" aria-hidden="true">↓</div>' : ''}<div class="node static"><span class="nn">${i + 1}</span><span class="nt"><b>${esc(st.t)}</b>${hasTeach(c, m.id) && c.teaching[m.id][i] ? `<span class="pr-ex">${esc(c.teaching[m.id][i])}</span>` : `<span class="pr-hint">${esc(st.h(c))}</span>`}</span></div>`).join('')}</div>
     <div class="panel" style="align-items:center;text-align:center">
@@ -1295,7 +1297,7 @@ function renderImport() {
       ${p.items.length ? `<div class="btn-row"><button class="btn solid" data-act="doimport">確認匯入</button><button class="btn" data-act="cancelimport">取消</button></div>` : ''}</div>`;
   }
   const done = importState.done.length ? `<div class="panel"><h3>已匯入的卡片</h3>${gsImportLine(importState.gs)}${hasCloud() ? '' : '<p>先到「設定」填寫 Cloudinary 才能上傳原圖。</p>'}
-      ${importState.done.filter(id => CARDS.has(id)).map(id => { const c = CARDS.get(id); return `<div class="done-row"><div class="name"><b>${esc(c.title)}</b><div class="st">${c.image_url ? '已有原圖' : '尚未上傳原圖'}</div></div>
+      ${importState.done.filter(id => CARDS.has(id)).map(id => { const c = CARDS.get(id); return `<div class="done-row"><div class="name"><b>${esc(T(c))}</b><div class="st">${c.image_url ? '已有原圖' : '尚未上傳原圖'}</div></div>
         <div class="acts"><button class="copy" data-act="upimg" data-id="${esc(id)}">${c.image_url ? '更換' : '上傳原圖'}</button><a class="copy" style="display:inline-flex;align-items:center;text-decoration:none" href="#/card/${encodeURIComponent(id)}">開啟</a></div></div>`; }).join('')}</div>` : '';
   return `<div class="card-head"><div class="card-top"><button class="icon-btn" data-act="back" aria-label="返回">${ICON.back}</button><h1 class="card-title">新增知識卡</h1></div></div>
     <div class="page-sub" style="padding-top:6px">把圖交給 Claude 產出卡片資料，複製後按「讀取剪貼簿」，或選擇下載的 .json 檔。完整備份請到「設定」還原。</div>
@@ -1444,7 +1446,7 @@ function cardListText() {
     if (u.for_me) marks.push('給我的建議');
     if (u.archived) marks.push('封存');
     if (!(c.teaching && Object.keys(c.teaching).some(k => hasTeach(c, k)))) marks.push('無教學範例');
-    return `${c.id}｜${String(c.title || '').replace(/[｜|]/g, '／')}｜${c.category}${marks.length ? '｜' + marks.join('、') : ''}`;
+    return `${c.id}｜${String(T(c) || '').replace(/[｜|]/g, '／')}｜${c.category}${marks.length ? '｜' + marks.join('、') : ''}`;
   });
   return `為人處世知識庫 卡片清單（${today()}，APP v${APP_VERSION}）\n共 ${rows.length} 張${arch ? `（含封存 ${arch} 張）` : ''}\n格式：id｜標題｜分類｜標記\n\n${lines.join('\n')}`;
 }
@@ -1597,6 +1599,8 @@ async function gsBanner() {
 window.addEventListener('online', () => { if (gsIsDirty()) gsBackup(false); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && gsIsDirty()) gsBackup(false); else if (document.visibilityState === 'visible' && gsIsDirty()) { clearTimeout(GS.retry); GS.retry = setTimeout(() => { if (gsIsDirty()) gsBackup(false); }, 3000); } });
 
+function closeTitleSheet() { const w = $('#titleSheet'); if (w) w.remove(); }
+window.addEventListener('hashchange', closeTitleSheet);
 /* ---------- actions ---------- */
 document.addEventListener('click', async e => {
   const el = e.target.closest('[data-act]'); if (!el) return;
@@ -1647,7 +1651,7 @@ document.addEventListener('click', async e => {
       toast(u.archived ? '已封存，可在知識庫「封存區」找回' : '已恢復'); render(true); break;
     }
     case 'delcard': {
-      if (!confirm(`刪除「${c.title}」？卡片內容、複習紀錄和體會都會一起刪除，無法復原。\n\n只是過時的話，建議改用「封存」。`)) return;
+      if (!confirm(`刪除「${T(c)}」？卡片內容、複習紀錄和體會都會一起刪除，無法復原。\n\n只是過時的話，建議改用「封存」。`)) return;
       const id = c.id;
       await idb(['cards', 'user'], 'readwrite', t => { t.objectStore('cards').delete(id); t.objectStore('user').delete(id); });
       CARDS.delete(id); USER.delete(id); markDirty();
@@ -1662,10 +1666,29 @@ document.addEventListener('click', async e => {
     case 'untag': { const k = el.dataset.val; if (k === 'cat') libState.cat = ''; else if (k === 'scen') libState.scen = ''; else if (k === 'star') libState.star = false; else if (k === 'forme') libState.forme = false; else if (k === 'arch') libState.archive = false; else if (k === 'sort') { libState.sort = 'recent'; try { localStorage.setItem('lib_sort', 'recent'); } catch (e) {} } render(true); break; }
     case 'morerecent': Object.assign(libState, { q: '', cat: '', scen: '', star: false, forme: false, archive: false, sort: 'recent', sheet: null }); try { localStorage.setItem('lib_sort', 'recent'); } catch (e) {} go('#/library'); break;
     case 'links': { const p = params(); if (p.tab !== 'reflect') p.tab = 'digest'; p.links = '1'; delete p.sec; delete p.q; history.replaceState(null, '', cardHash(c.id, p)); render(false); setTimeout(() => { const b = $('#relbox'); if (b) b.scrollIntoView({ block: 'start' }); }, 80); break; }
+    case 'edittitle': {
+      const u = userOf(c.id); closeTitleSheet();
+      const w = document.createElement('div'); w.id = 'titleSheet';
+      w.innerHTML = `<div class="bs-back" data-act="titlecancel"></div><div class="bsheet" role="dialog" aria-label="修改標題"><div class="bh"><span>修改標題</span><button class="mini" data-act="titlecancel">取消</button></div>
+        <div class="field"><input id="titleIn" value="${esc(T(c))}" autocomplete="off" aria-label="標題"></div>
+        ${u.title_custom ? `<p style="font-size:15px;color:var(--muted);margin:4px 0 0">原標題：${esc(c.title)}</p>` : ''}
+        <p style="font-size:15px;color:var(--muted);margin:6px 0 0">改過的標題會保留，重新匯入這張卡也不會被蓋掉。</p>
+        <div class="btn-row" style="margin-top:12px"><button class="btn solid" data-act="titlesave">儲存</button>${u.title_custom ? '<button class="btn" data-act="titlereset">還原原標題</button>' : ''}</div></div>`;
+      document.body.appendChild(w);
+      setTimeout(() => { const i = $('#titleIn'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 60);
+      break;
+    }
+    case 'titlecancel': closeTitleSheet(); break;
+    case 'titlesave': {
+      const v = ($('#titleIn').value || '').trim(); if (!v) { toast('標題不能空白'); return; }
+      const u = userOf(c.id); u.title_custom = v === c.title ? '' : v; await saveUser(u); closeTitleSheet();
+      toast(u.title_custom ? '已修改標題' : '已使用原標題'); render(true); break;
+    }
+    case 'titlereset': { const u = userOf(c.id); u.title_custom = ''; await saveUser(u); closeTitleSheet(); toast('已還原原標題'); render(true); break; }
     case 'linksdone': { const p = params(); delete p.links; history.replaceState(null, '', cardHash(c.id, p)); render(true); break; }
     case 'cardmenu': {
       const u = userOf(c.id); const m = document.createElement('div'); m.className = 'menu top';
-      m.innerHTML = `${c.image_url ? '<button data-act="shareimg">分享圖卡</button>' : ''}<button data-act="upload">${c.image_url ? '更換原圖' : '上傳原圖'}</button><button data-act="links">加入關聯卡片</button><button data-act="toggleforme">${u.for_me ? '移出給我的建議' : '加入給我的建議'}</button><button data-act="${u.archived ? 'unarchive' : 'archive'}">${u.archived ? '恢復這張卡' : '封存這張卡'}</button><button data-act="delcard" style="color:var(--danger)">刪除這張卡</button>`;
+      m.innerHTML = `${c.image_url ? '<button data-act="shareimg">分享圖卡</button>' : ''}<button data-act="upload">${c.image_url ? '更換原圖' : '上傳原圖'}</button><button data-act="edittitle">修改標題</button><button data-act="links">加入關聯卡片</button><button data-act="toggleforme">${u.for_me ? '移出給我的建議' : '加入給我的建議'}</button><button data-act="${u.archived ? 'unarchive' : 'archive'}">${u.archived ? '恢復這張卡' : '封存這張卡'}</button><button data-act="delcard" style="color:var(--danger)">刪除這張卡</button>`;
       document.body.appendChild(m); m.addEventListener('click', () => setTimeout(closeMenu, 0)); break;
     }
     case 'clipjson': {
