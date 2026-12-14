@@ -61,6 +61,12 @@ h1,h2,h3{font-family:var(--serif);font-weight:700;margin:0}
 .search-box:focus-within{border-color:var(--accent)}
 .search-box input{flex:1;border:none;background:transparent;height:50px;font-size:18px;outline:none;min-width:0}
 .chips{display:flex;flex-wrap:wrap;gap:8px;padding:4px 16px 10px}
+.vrow{display:flex;align-items:center;gap:8px;border:1.5px solid var(--line2);border-radius:12px;padding:4px 8px 4px 4px;margin:0;background:var(--surface)}
+.vrow.on{border-color:var(--accent);background:#E7F1EE}
+.vpick{flex:1;display:flex;align-items:center;gap:10px;background:none;border:0;text-align:left;font-size:16px;color:var(--ink);padding:6px;min-height:44px}
+.vpick small{display:block;font-size:13px;color:var(--muted);font-weight:400}
+.vdot{flex:none;width:20px;height:20px;border-radius:50%;border:2px solid var(--line2)}
+.vrow.on .vdot{border:6px solid var(--accent)}
 .chip{flex:none;min-height:38px;padding:0 12px;border-radius:19px;border:1.5px solid var(--line2);background:var(--surface);font-size:15px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .chip[hidden]{display:none}
 .chip.more{border-style:dashed;border-color:var(--accent);color:var(--accent);font-weight:500}
@@ -250,6 +256,18 @@ details summary{min-height:44px;display:flex;align-items:center;font-size:16px;c
 #tabbar a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;height:64px;text-decoration:none;color:var(--ink2);font-size:14px;font-weight:500}
 #tabbar a.on{color:var(--accent);font-weight:700}
 /* viewer */
+#sleep{position:fixed;inset:0;z-index:58;background:#000;color:#5a5a5a;display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center}
+#sleep.show{display:flex}
+#sleep .sl-time{font-size:56px;font-weight:300;letter-spacing:2px;color:#6b6b6b;font-variant-numeric:tabular-nums}
+#sleep .sl-lbl{font-size:16px;line-height:1.6;max-width:90vw;min-height:52px;color:#555}
+#sleep .sl-info{font-size:14px;color:#444}
+#sleep .sl-stop{margin-top:28px;min-width:160px;height:56px;border-radius:28px;border:1.5px solid #444;background:#000;color:#777;font-size:19px}
+.sleep-entry{margin:16px 16px 0}
+.sleep-entry .btn{width:100%}
+.sl-sheet .lbl2{font-size:16px;font-weight:700;margin:14px 0 8px;color:var(--ink)}
+.sl-sheet .chips{padding:0;margin:0;flex-wrap:wrap}
+.sl-sheet .vrow{margin:0 0 8px}
+.sl-sheet .vrow.dis{opacity:.45}
 #viewer{position:fixed;inset:0;z-index:50;background:#111;display:none;touch-action:none;overflow:hidden}
 #viewer.show{display:block}
 #viewer img{position:absolute;left:0;top:0;width:100vw;transform-origin:0 0;user-select:none;-webkit-user-drag:none}
@@ -288,6 +306,13 @@ details summary{min-height:44px;display:flex;align-items:center;font-size:16px;c
   <button class="icon-btn" id="pMore" aria-label="更多播放選項"><svg width="24" height="24" viewBox="0 0 24 24" fill="#fff"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>
 </div>
 
+<div id="sleep" role="dialog" aria-modal="true" aria-label="睡覺模式">
+  <div class="sl-time" id="slTime"></div>
+  <div class="sl-lbl" id="slLbl"></div>
+  <div class="sl-info" id="slInfo"></div>
+  <button class="sl-stop" data-act="sleepstop">停止</button>
+</div>
+
 <div id="viewer" aria-modal="true" role="dialog" aria-label="查看圖片">
   <img id="vImg" alt="">
   <button class="vclose" id="vClose" aria-label="關閉圖片"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#1B1B1B" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
@@ -296,7 +321,7 @@ details summary{min-height:44px;display:flex;align-items:center;font-size:16px;c
 
 <script>
 'use strict';
-const APP_VERSION = '1.10.5';
+const APP_VERSION = '1.10.8';
 const SCHEMA_VERSION = '1.0';
 const CATEGORIES = ['思考方法','學習成長','領導管理','人際溝通','做人處世','人生觀','財經投資'];
 const NATURES = ['原文','意譯','訪談整理','個人整理','待查證'];
@@ -611,7 +636,7 @@ async function renderHome() {
     forme = `<a class="forme" href="#/card/${encodeURIComponent(fid)}?tab=digest"><div class="fh"><span>給自己的話</span><span>${fm.length > 1 ? `${(dn % fm.length) + 1}／${fm.length}` : ''}</span></div>
       <div class="fq">${esc(fc.one_liner)}</div><div class="ft">${esc(T(fc))} ›</div></a>${fm.length > 1 ? '<div class="forme-row"><button class="linkbtn" data-act="formeall">看全部給我的建議</button></div>' : ''}`;
   }
-  return head + backup + forme + `<div class="sec-row"><h2 class="sec-title">今日重讀　<span class="prog">${done}／${ids.length}</span></h2>${activeIds().length > 3 ? '<button class="swap" data-act="swap">換一批</button>' : ''}</div>${ids.length ? `<button class="rvgo" data-act="startreview">▶ 開始複習（${done}／${ids.length}）</button>` : ''}${ids.map((id, i) => item(id, kinds[i])).join('')}
+  return head + backup + forme + `<div class="sleep-entry"><button class="btn" data-act="sleepopen">🌙 睡覺模式</button></div><div class="sec-row"><h2 class="sec-title">今日重讀　<span class="prog">${done}／${ids.length}</span></h2>${activeIds().length > 3 ? '<button class="swap" data-act="swap">換一批</button>' : ''}</div>${ids.length ? `<button class="rvgo" data-act="startreview">▶ 開始複習（${done}／${ids.length}）</button>` : ''}${ids.map((id, i) => item(id, kinds[i])).join('')}
     <h2 class="sec-title">最近新增</h2>
     ${recentAll.slice(0, 3).map(c => `<a class="row-link" href="#/card/${encodeURIComponent(c.id)}"><div><div class="t">${esc(T(c))}</div><div class="s">${esc(c.one_liner)}</div></div></a>`).join('')}
     ${recentAll.length > 3 ? `<div class="wrap" style="margin-top:10px"><button class="btn" data-act="morerecent">查看更多（共 ${recentAll.length} 張）</button></div>` : ''}`;
@@ -859,8 +884,18 @@ function updatePlayer() {
   document.querySelectorAll('.playing').forEach(e => e.classList.remove('playing'));
   if (tts.playing && s) { const el = document.getElementById(s.el); if (el) el.classList.add('playing'); }
 }
-function zhVoice() {
+/* 朗讀聲音與音調（v1.10.6）：tts_voice＝voiceURI（空＝自動），tts_pitch＝0.85／1／1.15 */
+function zhVoices() { if (!('speechSynthesis' in window)) return []; return speechSynthesis.getVoices().filter(v => /^(zh|cmn|yue)/i.test(v.lang)); }
+function ttsPitch() { const p = Number(localStorage.getItem('tts_pitch')); return p > 0 ? p : 1; }
+function voiceLabel(v) {
+  const l = v.lang.replace('_', '-').toLowerCase();
+  const area = /tw|hant/.test(l) ? '台灣' : /hk|yue/.test(l) ? '香港（粵語）' : /cn|hans/.test(l) ? '中國' : v.lang;
+  return { area, name: v.name, local: v.localService };
+}
+function zhVoice(autoOnly) {
   const vs = speechSynthesis.getVoices();
+  let want = ''; try { want = autoOnly ? '' : localStorage.getItem('tts_voice') || ''; } catch (e) {}
+  if (want) { const hit = vs.find(v => v.voiceURI === want); if (hit) return hit; }
   return vs.find(v => /zh[-_]TW/i.test(v.lang)) || vs.find(v => /zh[-_](HK|Hant)/i.test(v.lang)) || vs.find(v => /^zh/i.test(v.lang)) || null;
 }
 async function wakeOn() { try { if ('wakeLock' in navigator && !tts.lock) { tts.lock = await navigator.wakeLock.request('screen'); tts.lock.addEventListener('release', () => { tts.lock = null; }); } } catch (e) {} }
@@ -873,7 +908,7 @@ function speakIdx(i) {
   speechSynthesis.cancel(); clearTimeout(tts.timer);
   const s = secs[i];
   const u = new SpeechSynthesisUtterance(s.text);
-  u.lang = 'zh-TW'; u.rate = tts.rate; const v = zhVoice(); if (v) u.voice = v;
+  u.lang = 'zh-TW'; u.rate = tts.rate; u.pitch = ttsPitch(); const v = zhVoice(); if (v) { u.voice = v; u.lang = v.lang; }
   const token = Symbol(); tts.token = token;
   u.onend = () => {
     if (tts.token !== token || !tts.playing) return;
@@ -909,13 +944,13 @@ $('#pRate').addEventListener('click', () => {
 $('#pMore').addEventListener('click', e => {
   e.stopPropagation(); if ($('.menu')) { closeMenu(); return; }
   const m = document.createElement('div'); m.className = 'menu';
-  m.innerHTML = `<button data-m="all">播放全部（從頭）</button><button data-m="from">從目前段落開始</button><button data-m="prev">上一段</button><button data-m="next">下一段</button><button data-m="s10">睡眠定時 10 分鐘</button><button data-m="s20">睡眠定時 20 分鐘</button>${tts.sleepEnd ? '<button data-m="s0">取消睡眠定時</button>' : ''}<button data-m="stop">停止</button>`;
+  m.innerHTML = `<button data-m="all">播放全部（從頭）</button><button data-m="from">從目前段落開始</button><button data-m="prev">上一段</button><button data-m="next">下一段</button><button data-m="sleep">睡覺模式…</button><button data-m="stop">停止</button>`;
   m.addEventListener('click', ev => {
     const k = ev.target.dataset.m; closeMenu(); const n = secsOf().length;
     if (k === 'all') { tts.mode = 'all'; speakIdx(0); }
     else if (k === 'from') { tts.mode = 'all'; speakIdx(tts.idx); }
     else if (k === 'prev') { const i = Math.max(0, tts.idx - 1); if (tts.playing) speakIdx(i); else { tts.idx = i; updatePlayer(); } }
-    else if (k === 's10' || k === 's20' || k === 's0') setSleep(k === 's0' ? 0 : Number(k.slice(1)));
+    else if (k === 'sleep') openSleepSheet();
     else if (k === 'next') { const i = Math.min(n - 1, tts.idx + 1); if (tts.playing) speakIdx(i); else { tts.idx = i; updatePlayer(); } }
     else { if (tts.sleepEnd) { clearInterval(tts.sleepTimer); tts.sleepEnd = 0; tts.playlist = false; } ttsStop(); }
   });
@@ -928,17 +963,23 @@ if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => {};
 /* ---------- share card image ---------- */
 async function shareCardImage(c) {
   if (!c.image_url) { toast('這張卡還沒有原圖'); return; }
+  if (!navigator.onLine) { toast('目前離線，分享圖卡需要網路'); return; }
   toast('準備圖片中…');
-  let file;
+  let file, step = 'fetch';
   try {
-    const src = await (await fetch(c.image_url, { mode: 'cors' })).blob();
+    /* v1.10.7：加上參數繞過 Service Worker 的圖片快取（快取是 <img> 存的不可讀格式，fetch 讀不到） */
+    const url = c.image_url + (c.image_url.includes('?') ? '&' : '?') + '_share=' + Date.now();
+    const res = await fetch(url, { mode: 'cors', cache: 'no-store' });
+    if (!res.ok) throw new Error('http ' + res.status);
+    const src = await res.blob();
+    step = 'convert';
     const bmp = await createImageBitmap(src);
     const cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height;
     const ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.drawImage(bmp, 0, 0);
     const jpg = await new Promise((res, rej) => cv.toBlob(b => b ? res(b) : rej(new Error('轉檔失敗')), 'image/jpeg', 0.92));
     const name = (T(c).split(/[：:]/)[0].replace(/[\\/:*?"<>|\s]+/g, '').slice(0, 30) || 'card') + '.jpg';
     file = new File([jpg], name, { type: 'image/jpeg' });
-  } catch (e) { toast('無法取得原圖，請確認網路後再試'); return; }
+  } catch (e) { toast(step === 'fetch' ? '無法下載原圖，請確認網路後再試' : '圖片轉檔失敗，請改用「點圖放大」後截圖分享'); return; }
   const text = `${T(c)}\n${c.one_liner}`;
   try {
     if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: T(c), text }); return; }
@@ -946,6 +987,96 @@ async function shareCardImage(c) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); toast('已下載圖片，可從相簿或下載資料夾分享');
 }
+
+/* ---------- 睡覺模式（v1.10.8） ---------- */
+const SLEEP = { active: false, end: 0, items: [], idx: 0, ids: [], tick: null, token: null, errs: 0, cfg: null };
+const SLEEP_RANGES = [['card', '這張卡'], ['forme', '給我的建議'], ['star', '★ 重要'], ['today', '今日重讀'], ['cat', '某個分類'], ['all', '全部卡片']];
+function sleepCfg() {
+  let c = {}; try { c = JSON.parse(localStorage.getItem('sleep_cfg') || '{}') || {}; } catch (e) {}
+  return { min: [10, 20, 30].includes(c.min) ? c.min : 20, range: c.range || 'all', cat: CATEGORIES.includes(c.cat) ? c.cat : CATEGORIES[0], order: c.order === 'seq' ? 'seq' : 'rand' };
+}
+function saveSleepCfg(c) { try { localStorage.setItem('sleep_cfg', JSON.stringify({ min: c.min, range: c.range, cat: c.cat, order: c.order })); } catch (e) {} }
+async function sleepIds(range, cat) {
+  const act = activeIds();
+  if (range === 'card') return route && route.name === 'card' && CARDS.has(route.id) ? [route.id] : [];
+  if (range === 'forme') return forMeIds();
+  if (range === 'star') return act.filter(id => userOf(id).is_important);
+  if (range === 'today') return (await todayPicks()).filter(id => CARDS.has(id));
+  if (range === 'cat') return act.filter(id => CARDS.get(id).category === cat);
+  return act;
+}
+async function openSleepSheet() {
+  closeSleepSheet(); const c = SLEEP.cfg || sleepCfg(); SLEEP.cfg = c;
+  const onCard = route && route.name === 'card' && CARDS.has(route.id);
+  if (c.range === 'card' && !onCard) c.range = 'all';
+  const counts = {}; for (const [k] of SLEEP_RANGES) counts[k] = (await sleepIds(k, c.cat)).length;
+  const chip = (k, v, l, on) => `<button class="chip${on ? ' on' : ''}" data-act="sleepset" data-k="${k}" data-val="${esc(String(v))}">${esc(l)}</button>`;
+  const rows = SLEEP_RANGES.filter(([k]) => k !== 'card' || onCard).map(([k, l]) => {
+    const n = counts[k], dis = !n;
+    return `<div class="vrow${c.range === k ? ' on' : ''}${dis ? ' dis' : ''}"><button class="vpick" data-act="sleepset" data-k="range" data-val="${k}" ${dis ? 'disabled' : ''}><span class="vdot" aria-hidden="true"></span><span><b>${l}${k === 'card' ? `：${esc(T(CARDS.get(route.id)))}` : ''}</b><small>${k === 'cat' ? `${esc(c.cat)}・` : ''}${n} 張</small></span></button></div>`;
+  }).join('');
+  const w = document.createElement('div'); w.id = 'sleepSheet';
+  w.innerHTML = `<div class="bs-back" data-act="sleepclose"></div><div class="bsheet sl-sheet" role="dialog" aria-label="睡覺模式"><div class="bh"><span>🌙 睡覺模式</span><button class="mini" data-act="sleepclose">取消</button></div>
+    <div class="lbl2">時間</div><div class="chips">${[10, 20, 30].map(m => chip('min', m, m + ' 分鐘', c.min === m)).join('')}</div>
+    <div class="lbl2">閱讀範圍</div>${rows}
+    ${c.range === 'cat' ? `<div class="chips" style="margin-bottom:6px">${CATEGORIES.map(x => chip('cat', x, x, c.cat === x)).join('')}</div>` : ''}
+    <div class="lbl2">順序</div><div class="chips">${chip('order', 'rand', '隨機', c.order === 'rand')}${chip('order', 'seq', '依序', c.order === 'seq')}</div>
+    <p style="font-size:15px;color:var(--muted);margin:12px 0 0">範圍播完會從頭再播，直到時間到；時間到會把正在唸的那段唸完才停。播放時螢幕會保持開著，畫面全黑。</p>
+    <div class="btn-row" style="margin-top:14px"><button class="btn solid" data-act="sleepstart" ${counts[c.range] ? '' : 'disabled'}>開始 ${c.min} 分鐘</button></div></div>`;
+  document.body.appendChild(w);
+}
+function closeSleepSheet() { const w = $('#sleepSheet'); if (w) w.remove(); }
+function shuffled(a) { const x = a.slice(); for (let i = x.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [x[i], x[j]] = [x[j], x[i]]; } return x; }
+function sleepBuild() {
+  const ids = SLEEP.cfg.order === 'rand' ? shuffled(SLEEP.ids) : SLEEP.ids.slice(); const items = [];
+  ids.forEach(id => { const c = CARDS.get(id); if (!c) return; const secs = c.sections || [];
+    if (!secs.length) { items.push({ label: T(c), text: `${T(c)}。${c.one_liner || ''}。${c.core || ''}` }); return; }
+    secs.forEach((s, i) => items.push({ label: `${T(c)}｜${(s.chip || '').split(' ')[0]} ${s.rule || ''}`, text: (i === 0 ? `${T(c)}。` : '') + (s.audio_script || `${s.rule}。${s.desc}`) })); });
+  SLEEP.items = items; SLEEP.idx = 0;
+}
+async function sleepStart() {
+  const c = SLEEP.cfg || sleepCfg(); saveSleepCfg(c);
+  if (!('speechSynthesis' in window)) { toast('這個瀏覽器不支援朗讀'); return; }
+  const ids = await sleepIds(c.range, c.cat); if (!ids.length) { toast('這個範圍沒有卡片'); return; }
+  closeSleepSheet(); if (tts.playing) ttsStop(); if (tts.sleepEnd) { clearInterval(tts.sleepTimer); tts.sleepEnd = 0; tts.playlist = false; }
+  Object.assign(SLEEP, { active: true, end: Date.now() + c.min * 60000, ids, errs: 0, cfg: c });
+  sleepBuild();
+  $('#sleep').classList.add('show'); document.body.style.overflow = 'hidden'; history.pushState({ sleep: 1 }, '');
+  wakeOn(); sleepPaint(); clearInterval(SLEEP.tick); SLEEP.tick = setInterval(sleepPaint, 1000);
+  sleepSpeak();
+}
+function sleepPaint() {
+  if (!SLEEP.active) return;
+  const left = Math.max(0, Math.round((SLEEP.end - Date.now()) / 1000));
+  $('#slTime').textContent = left ? `${Math.floor(left / 60)}:${pad(left % 60)}` : '唸完這段就停';
+  const it = SLEEP.items[SLEEP.idx]; $('#slLbl').textContent = it ? it.label : '';
+  $('#slInfo').textContent = `${SLEEP.ids.length} 張卡・${SLEEP.cfg.order === 'rand' ? '隨機' : '依序'}`;
+  if (Date.now() > SLEEP.end + 180000) sleepStop(true);
+}
+function sleepSpeak() {
+  if (!SLEEP.active) return;
+  if (Date.now() >= SLEEP.end) { sleepStop(true); return; }
+  if (SLEEP.idx >= SLEEP.items.length) sleepBuild();
+  const it = SLEEP.items[SLEEP.idx]; if (!it) { sleepStop(true); return; }
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(it.text);
+  u.lang = 'zh-TW'; u.rate = Number(localStorage.getItem('tts_rate')) || 1; u.pitch = ttsPitch(); const v = zhVoice(); if (v) { u.voice = v; u.lang = v.lang; }
+  const token = Symbol(); SLEEP.token = token;
+  const next = delay => { if (SLEEP.token !== token || !SLEEP.active) return; if (Date.now() >= SLEEP.end) { sleepStop(true); return; } SLEEP.idx++; sleepPaint(); setTimeout(sleepSpeak, delay); };
+  u.onend = () => { SLEEP.errs = 0; next(700); };
+  u.onerror = e => { if (SLEEP.token !== token) return; if (e && (e.error === 'interrupted' || e.error === 'canceled')) return; if (++SLEEP.errs >= 3) { sleepStop(false); toast('朗讀發生錯誤，已停止睡覺模式'); return; } next(1000); };
+  sleepPaint(); setTimeout(() => { if (SLEEP.token === token) speechSynthesis.speak(u); }, 60);
+}
+function sleepStop(timeUp, fromPop) {
+  if (!SLEEP.active) return;
+  SLEEP.active = false; SLEEP.token = null; clearInterval(SLEEP.tick);
+  if ('speechSynthesis' in window) speechSynthesis.cancel(); wakeOff();
+  $('#sleep').classList.remove('show'); document.body.style.overflow = '';
+  if (!fromPop) history.back();
+  if (timeUp) toast('睡覺模式時間到，已停止');
+}
+window.addEventListener('popstate', () => { if (SLEEP.active) sleepStop(false, true); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && SLEEP.active) wakeOn(); });
 
 /* ---------- image viewer ---------- */
 const vw = { s: 1, x: 0, y: 0, pts: new Map(), start: null, lastTap: 0 };
@@ -1408,6 +1539,28 @@ async function gsPanel() {
       ${gsOn() ? `<div class="btn-row"><button class="btn" data-act="gsnow">立即備份</button><button class="btn danger" data-act="gsrestore">從 Google Sheets 還原</button></div>` : ''}
       <div class="banner warnb" style="margin:4px 0 0">不要清除這個網站的「Cookie 和網站資料」，手機上的資料會全部消失。更新 APP 只要關掉重開；真的要清，只勾「快取的圖片和檔案」。</div></div>`;
 }
+function voicePanel() {
+  if (!('speechSynthesis' in window)) return '<div class="panel"><h3>朗讀聲音</h3><p>這個瀏覽器不支援朗讀。</p></div>';
+  const vs = zhVoices(); let want = ''; try { want = localStorage.getItem('tts_voice') || ''; } catch (e) {}
+  const cur = want && vs.some(v => v.voiceURI === want) ? want : '';
+  const row = (uri, title, sub) => `<div class="vrow${uri === cur ? ' on' : ''}"><button class="vpick" data-act="ttsvoice" data-val="${esc(uri)}"><span class="vdot" aria-hidden="true"></span><span><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></button><button class="copy" data-act="ttstry" data-val="${esc(uri)}">試聽</button></div>`;
+  const auto = zhVoice(true);
+  return `<div class="panel"><h3>朗讀聲音</h3>
+      <p>列出這支手機上的中文聲音。選好後，朗讀都會用這個聲音。想要更多聲音，可到手機「設定 → 文字轉語音」安裝語音資料。</p>
+      ${row('', '自動（中文台灣）', cur ? '' : (auto ? `目前：${auto.name}` : ''))}
+      ${vs.length ? vs.map(v => { const x = voiceLabel(v); return row(v.voiceURI, `${x.area}・${x.name}`, x.local ? '' : '需要網路'); }).join('') : '<p style="color:var(--muted)">還沒讀到手機的聲音清單，請稍等幾秒或重新開啟設定頁。</p>'}
+      <div class="lbl" style="margin-top:6px;font-weight:700">音調</div>
+      <div class="chips" style="padding:0">${[['0.85', '低'], ['1', '標準'], ['1.15', '高']].map(([v, l]) => `<button class="chip${String(ttsPitch()) === v ? ' on' : ''}" data-act="ttspitch" data-val="${v}">${l}</button>`).join('')}</div></div>`;
+}
+function ttsTry(uri) {
+  if (tts.playing) ttsStop();
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance('這是朗讀聲音的試聽。知識要常常重讀，才會變成自己的東西。');
+  const v = uri ? speechSynthesis.getVoices().find(x => x.voiceURI === uri) : zhVoice(true);
+  u.lang = v ? v.lang : 'zh-TW'; if (v) u.voice = v; u.rate = Number(localStorage.getItem('tts_rate')) || 1; u.pitch = ttsPitch();
+  speechSynthesis.speak(u);
+}
+if ('speechSynthesis' in window) speechSynthesis.addEventListener('voiceschanged', () => { if (route && route.name === 'settings') render(true); });
 async function renderSettings() {
   const last = await getMeta('last_backup_at'); const d = last ? daysSince(last) : null;
   let persisted = null; try { persisted = navigator.storage && navigator.storage.persisted ? await navigator.storage.persisted() : null; } catch (e) {}
@@ -1426,6 +1579,7 @@ async function renderSettings() {
     <div class="panel"><h3>卡片清單（給 Claude）</h3>
       <p>複製所有卡片的 id、標題、分類，貼給 Claude 做新卡時就能填「關聯卡片」。不含圖片與個人紀錄。</p>
       <div class="btn-row"><button class="btn solid" data-act="copylist">複製卡片清單</button></div></div>
+    ${voicePanel()}
     <div class="panel"><h3>字級</h3><div class="chips" style="padding:0">${[['1', '標準'], ['1.12', '大'], ['1.25', '特大']].map(([v, l]) => `<button class="chip${String(fontScale()) === v ? ' on' : ''}" data-act="fontscale" data-val="${v}">${l}</button>`).join('')}</div></div>
     <div class="panel"><h3>關於</h3>
       <div class="kv"><span>卡片數</span><b>${activeIds().length} 張${CARDS.size > activeIds().length ? `（另有封存 ${CARDS.size - activeIds().length} 張）` : ''}</b></div>
@@ -1697,6 +1851,14 @@ document.addEventListener('click', async e => {
       checkJson(t.trim()); render(true); break;
     }
     case 'copyspec': try { await navigator.clipboard.writeText(SPEC_TEXT); toast('已複製格式說明'); } catch (err) { toast('無法自動複製'); } break;
+    case 'ttsvoice': try { if (el.dataset.val) localStorage.setItem('tts_voice', el.dataset.val); else localStorage.removeItem('tts_voice'); } catch (err) {} toast('已選擇朗讀聲音'); render(true); ttsTry(el.dataset.val); break;
+    case 'ttstry': ttsTry(el.dataset.val); break;
+    case 'ttspitch': try { localStorage.setItem('tts_pitch', el.dataset.val); } catch (err) {} render(true); ttsTry(localStorage.getItem('tts_voice') || ''); break;
+    case 'sleepopen': await openSleepSheet(); break;
+    case 'sleepclose': closeSleepSheet(); break;
+    case 'sleepset': { const cfg = SLEEP.cfg || sleepCfg(); const k = el.dataset.k, v = el.dataset.val; cfg[k] = k === 'min' ? Number(v) : v; SLEEP.cfg = cfg; saveSleepCfg(cfg); await openSleepSheet(); break; }
+    case 'sleepstart': await sleepStart(); break;
+    case 'sleepstop': sleepStop(false); break;
     case 'fontscale': localStorage.setItem('font_scale', el.dataset.val); applyFontScale(); render(true); break;
     case 'gstest': await gsTest(); break;
     case 'gsnow': await gsBackup(false, true); break;
